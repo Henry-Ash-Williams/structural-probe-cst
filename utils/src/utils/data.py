@@ -1,11 +1,13 @@
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Self
+from urllib.parse import quote
 
 import numpy as np
 from tree_sitter import Node
 
 __all__ = ["Cst", "CstNode"]
+_NEWICK_SPECIAL = set("()[]':;,_ \t\n\r")
 
 
 def preorder_traversal(tree):
@@ -34,27 +36,28 @@ def preorder_traversal(tree):
                 "node": cursor.node,
             }
             path.append(child_id)
-        else:
-            while True:
-                if len(path) == 1:
-                    return nodes
+            continue
 
-                if cursor.goto_next_sibling():
-                    path.pop()
-                    sibling_id = next_id
-                    next_id += 1
-                    parent_id = path[-1]
-                    nodes[parent_id]["children"].append(sibling_id)
-                    nodes[sibling_id] = {
-                        "parent": parent_id,
-                        "children": [],
-                        "node": cursor.node,
-                    }
-                    path.append(sibling_id)
-                    break
-                else:
-                    cursor.goto_parent()
-                    path.pop()
+        while True:
+            if len(path) == 1:
+                return nodes
+
+            if cursor.goto_next_sibling():
+                path.pop()
+                sibling_id = next_id
+                next_id += 1
+                parent_id = path[-1]
+                nodes[parent_id]["children"].append(sibling_id)
+                nodes[sibling_id] = {
+                    "parent": parent_id,
+                    "children": [],
+                    "node": cursor.node,
+                }
+                path.append(sibling_id)
+                break
+
+            cursor.goto_parent()
+            path.pop()
 
 
 @dataclass
@@ -135,6 +138,28 @@ class Cst:
             "source": self.source,
             "nodes": [node.to_dict() for node in self.nodes],
         }
+
+    def to_newick(self) -> str:
+        def _newick_label(label: str) -> str:
+            return quote(label, safe="").replace("_", "%5F")
+
+        rendered: dict[int, str] = {}
+        stack = [(self.root_node.id, False)]
+
+        while stack:
+            nid, children_done = stack.pop()
+            node = self.nodes[nid]
+
+            if node.is_leaf():
+                rendered[nid] = _newick_label(node.text or "")
+            elif children_done:
+                inner = ",".join(rendered.pop(c) for c in node.children)
+                rendered[nid] = f"({inner})"
+            else:
+                stack.append((nid, True))
+                stack.extend((c, False) for c in node.children)
+
+        return rendered[self.root_node.id] + ";"
 
     def __path_to_root(self, node: CstNode) -> list[int]:
         """
