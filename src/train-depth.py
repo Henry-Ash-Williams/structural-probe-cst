@@ -20,7 +20,11 @@ def main(args):
 
     dataset = datasets.load_from_disk(args.dataset_path).with_format("numpy")
 
-    train_depth = DepthProbeDataset(dataset["train"], layer=args.layer)
+    train_dataset = dataset["train"].filter(
+        lambda example: example["language"] in args.languages
+    )
+    print(f"{len(train_dataset):05d} Training examples selected")
+    train_depth = DepthProbeDataset(train_dataset, layer=args.layer)
     train_loader = DataLoader(
         train_depth,
         batch_size=args.batch_size,
@@ -86,7 +90,7 @@ def main(args):
             progress_bar.update(1)
 
         progress_bar.close()
-        avg_test_loss = (total_test_loss / num_test_batches).item()
+        avg_test_loss = (total_test_loss / num_test_batches).item()  # ty: ignore[missing-union-attribute]
         test_loss.append(avg_test_loss)
 
         output_file = output_dir / f"{epoch:04d}.pt"
@@ -140,5 +144,23 @@ if __name__ == "__main__":
     arg_parser.add_argument(
         "-o", "--output-dir", type=str, help="trained probe save location"
     )
+
+    arg_parser.add_argument(
+        "--languages",
+        help="programming languages used to train the probe, defaults to all",
+        nargs="+",
+        default=[
+            "python",
+            "c",
+            "cpp",
+            "java",
+            "javascript",
+            "rust",
+            "go",
+            "haskell",
+            "php",
+        ],
+    )
     args = arg_parser.parse_args(sys.argv[1:])
+    print(args)
     main(args)

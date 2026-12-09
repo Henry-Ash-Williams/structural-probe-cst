@@ -131,7 +131,7 @@ def main():
         },
         features=features,
         writer_batch_size=250,
-        fingerprint=f"{MODEL_NAME.replace('/', '_')}-v2",
+        fingerprint=f"{MODEL_NAME.replace('/', '_')}-v3",
     ).train_test_split()
 
     ds.save_to_disk(f"./dataset/{MODEL_NAME}")

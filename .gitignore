@@ -15,5 +15,6 @@ trees.json
 
 # Saved models 
 probes/
+c-like-probes/
 
 .vscode/

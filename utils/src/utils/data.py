@@ -1,19 +1,32 @@
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Self
-from urllib.parse import quote
 
 import numpy as np
 from tree_sitter import Node
 
-__all__ = ["Cst", "CstNode"]
-_NEWICK_SPECIAL = set("()[]':;,_ \t\n\r")
+__all__ = ["NEWICK_LUT", "Cst", "CstNode"]
+
+NEWICK_LUT = {
+    "(": "<OpenParen>",
+    ")": "<CloseParen>",
+    "[": "<OpenSquare>",
+    "]": "<CloseSquare>",
+    "'": "<SingleQuote>",
+    ":": "<Colon>",
+    ";": "<SemiColon>",
+    ",": "<Comma>",
+    "_": "<Underscore>",
+    "\t": "<Tab>",
+    "\n": "<Newline>",
+    "\r": "<Return>",
+}
 
 
 def preorder_traversal(tree):
     cursor = tree.walk()
 
-    nodes = {}
+    nodes: dict = {}
     next_id = 0
     path = []
 
@@ -80,7 +93,7 @@ class CstNode:
             end=dict["end"],
         )
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         return {
             "text": self.text,
             "id": self.id,
@@ -90,16 +103,20 @@ class CstNode:
             "end": self.end,
         }
 
-    def is_leaf(self):
+    def is_leaf(self) -> bool:
         return self.children == []
 
-    def is_root(self):
+    def is_root(self) -> bool:
         return self.parent is None
 
 
 class Cst:
+    nodes: list[CstNode]
+    source: str
+    language: str
+
     def __init__(self, nodes, source, language):
-        self.nodes = [None] * len(nodes)
+        self.nodes = [None] * len(nodes)  # ty: ignore[invalid-assignment]
         self.source = source.decode("utf-8")
         self.language = language
 
@@ -140,9 +157,6 @@ class Cst:
         }
 
     def to_newick(self) -> str:
-        def _newick_label(label: str) -> str:
-            return quote(label, safe="").replace("_", "%5F")
-
         rendered: dict[int, str] = {}
         stack = [(self.root_node.id, False)]
 
@@ -151,7 +165,7 @@ class Cst:
             node = self.nodes[nid]
 
             if node.is_leaf():
-                rendered[nid] = _newick_label(node.text or "")
+                rendered[nid] = NEWICK_LUT.get(node.text, node.text)  # ty: ignore[invalid-assignment]
             elif children_done:
                 inner = ",".join(rendered.pop(c) for c in node.children)
                 rendered[nid] = f"({inner})"

@@ -90,5 +90,7 @@ def depth_loss(predicted, actual, mask, reduce="mean"):
         return per_sentence.mean()
     elif reduce == "sum":
         return per_sentence.sum()
+    elif reduce is None:
+        return per_sentence
     else:
         raise ValueError("Invalid reduction strategy")

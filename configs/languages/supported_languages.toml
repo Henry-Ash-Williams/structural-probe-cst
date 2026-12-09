@@ -1,3 +1,18 @@
+functionsPerLanguage = 100
+functionsPerFile = 10
+
+dataFiles = [
+  "data/python/train-00000-of-00206.parquet",
+  "data/c/train-00000-of-00257.parquet",
+  "data/java/train-00000-of-00285.parquet",
+  "data/c++/train-00000-of-00214.parquet",
+  "data/javascript/train-00000-of-00499.parquet",
+  "data/go/train-00000-of-00115.parquet",
+  "data/rust/train-00000-of-00040.parquet",
+  "data/php/train-00000-of-00198.parquet",
+  "data/haskell/train-00000-of-00007.parquet",
+]
+
 [[language]]
 name = "python" 
 queryString = """(function_definition _)"""

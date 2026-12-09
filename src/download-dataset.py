@@ -1,6 +1,8 @@
 import json
+import tomllib
 from dataclasses import dataclass
 from functools import cached_property
+from random import shuffle
 
 import tree_sitter as ts
 from datasets import load_dataset
@@ -25,77 +27,23 @@ class SupportedLanguage:
         q = Query(self.ts_language, f"{self.query} @functions")
         return QueryCursor(q)
 
+    @classmethod
+    def from_dict(cls, dict):
+        name = dict.get("name")
+        query = dict.get("queryString")
 
-FUNCTIONS_PER_LANGUAGE = 2000
+        if name is None:
+            raise ValueError("Language name missing")
+
+        if query is None:
+            raise ValueError("Language query string missing")
+
+        return cls(
+            ts_language=get_language(name), ts_parser=get_parser(name), query=query
+        )
 
 
-SUPPORTED_LANGUAGES = {
-    "python": SupportedLanguage(
-        get_language("python"), get_parser("python"), """(function_definition _)"""
-    ),
-    "c": SupportedLanguage(
-        get_language("c"), get_parser("c"), """(function_definition _)"""
-    ),
-    "cpp": SupportedLanguage(
-        get_language("cpp"), get_parser("cpp"), """(function_definition _)"""
-    ),
-    "java": SupportedLanguage(
-        get_language("java"),
-        get_parser("java"),
-        """[
-  (method_declaration _)
-  (constructor_declaration _)
-  (lambda_expression _)
-]""",
-    ),
-    "javascript": SupportedLanguage(
-        get_language("javascript"),
-        get_parser("javascript"),
-        """[
-  (function_declaration _)
-  (generator_function_declaration _)
-  (function_expression _)
-  (generator_function _)
-  (arrow_function _)
-  (method_definition _)
-]""",
-    ),
-    "rust": SupportedLanguage(
-        get_language("rust"),
-        get_parser("rust"),
-        """[
-  (function_item _)
-  (closure_expression _)
-]""",
-    ),
-    "go": SupportedLanguage(
-        get_language("go"),
-        get_parser("go"),
-        """[
-  (function_declaration _)
-  (method_declaration _)
-  (func_literal _)
-]""",
-    ),
-    "haskell": SupportedLanguage(
-        get_language("haskell"),
-        get_parser("haskell"),
-        """[
-  (function _)
-  (bind _)
-]""",
-    ),
-    "php": SupportedLanguage(
-        get_language("php"),
-        get_parser("php"),
-        """[
-  (function_definition _)
-  (method_declaration _)
-  (anonymous_function _)
-  (arrow_function _)
-]""",
-    ),
-}
+CONFIG_PATH = "./configs/languages/supported_languages.toml"
 
 
 def walk_tree(tree: ts.Node):
@@ -128,30 +76,28 @@ def strip_comments(content: bytes, root: ts.Node):
 
 
 def main():
+    with open(CONFIG_PATH, "rb") as config_file:
+        config = tomllib.load(config_file)
+
+    supported_languages = {
+        language.get("name"): SupportedLanguage.from_dict(language)
+        for language in config.get("language", [])
+    }
+
     ds = load_dataset(
         "bigcode/the-stack",
         streaming=True,
         split="train",
-        data_files=[
-            # You could add more if you want
-            "data/python/train-00000-of-00206.parquet",
-            "data/c/train-00000-of-00257.parquet",
-            "data/java/train-00000-of-00285.parquet",
-            "data/c++/train-00000-of-00214.parquet",
-            "data/javascript/train-00000-of-00499.parquet",
-            "data/go/train-00000-of-00115.parquet",
-            "data/rust/train-00000-of-00040.parquet",
-            "data/php/train-00000-of-00198.parquet",
-            "data/haskell/train-00000-of-00007.parquet",
-        ],
-    )
+        data_files=config.get("dataFiles"),
+    ).shuffle()
 
-    function_count = {language: 0 for language in SUPPORTED_LANGUAGES}
+    function_count = {language: 0 for language in supported_languages}
     trees = []
 
     for sample in tqdm(ds):
         if all(
-            map(lambda count: count >= FUNCTIONS_PER_LANGUAGE, function_count.values())
+            count >= config.get("functionsPerLanguage")
+            for count in function_count.values()
         ):
             print("Data collection complete, saving...")
             print(function_count)
@@ -159,10 +105,12 @@ def main():
 
         detected_language = detect_language_from_extension(sample["ext"])
 
-        if not (language := SUPPORTED_LANGUAGES.get(detected_language)):
+        if detected_language is None or not (
+            language := supported_languages.get(detected_language)
+        ):
             continue
 
-        if function_count[detected_language] >= FUNCTIONS_PER_LANGUAGE:
+        if function_count[detected_language] >= config.get("functionsPerLanguage"):
             continue
 
         content = bytes(sample["content"], "utf-8")
@@ -176,6 +124,9 @@ def main():
         ):
             continue
 
+        shuffle(functions)
+        functions = functions[: config.get("functionsPerFile")]
+
         function_count[detected_language] += len(functions)
         trees.extend(
             [
@@ -188,7 +139,7 @@ def main():
             ]
         )
 
-    with open("trees.json", "w") as file:
+    with open("trees.json.new", "w") as file:
         json.dump([tree.to_dict() for tree in trees], file)
 
 
