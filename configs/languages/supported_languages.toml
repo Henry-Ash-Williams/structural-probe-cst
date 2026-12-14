@@ -1,5 +1,6 @@
 functionsPerLanguage = 100
 functionsPerFile = 10
+minLeavesPerFunction = 10
 
 dataFiles = [
   "data/python/train-00000-of-00206.parquet",
@@ -48,7 +49,6 @@ queryString = """[
 name = "rust"
 queryString = """[
   (function_item _)
-  (closure_expression _)
 ]"""
 
 [[language]]
@@ -63,7 +63,6 @@ queryString = """[
 name = "haskell"
 queryString = """[
   (function _)
-  (bind _)
 ]"""
 
 [[language]]

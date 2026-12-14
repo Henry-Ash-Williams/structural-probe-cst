@@ -17,4 +17,7 @@ trees.json
 probes/
 c-like-probes/
 
+# Saved data 
+data/ 
+
 .vscode/

@@ -1,4 +1,5 @@
 import json
+import random
 from itertools import batched
 
 import numpy as np
@@ -6,6 +7,7 @@ import torch
 from datasets import Array3D, Dataset, Features, Sequence, Value
 from transformers import AutoModel, AutoTokenizer
 from utils.data import Cst
+from utils.perturbation import swap_subtrees
 
 MODEL_NAME = "Qwen/Qwen2.5-Coder-0.5B"
 MAX_LEAVES = 350
@@ -15,10 +17,43 @@ BATCH_SIZE = 128
 kept = 0
 
 
-def process_batch(batch: list[Cst], tokenizer, model, device) -> list[dict]:
+def handle_swap(cst):
+    def is_valid_selection(tree, n1, n2):
+        n1_has_children = not n1.is_leaf()
+        n2_has_children = not n2.is_leaf()
+
+        lca = tree.lca(n1, n2)
+
+        n2_not_child_of_n1 = lca != n1
+        n1_not_child_of_n2 = lca != n2
+
+        n1_is_not_n2 = n1 != n2
+
+        return (
+            n1_has_children
+            and n2_has_children
+            and n1_not_child_of_n2
+            and n2_not_child_of_n1
+            and n1_is_not_n2
+        )
+
+    while not is_valid_selection(
+        cst, n1 := random.choice(cst.nodes), n2 := random.choice(cst.nodes)
+    ):
+        continue
+
+    return swap_subtrees(cst, n1, n2)
+
+
+def process_batch(
+    batch: list[Cst], tokenizer, model, device, do_subtree_swaps=False
+) -> list[dict]:
     batch = [cst for cst in batch if cst.num_leaves <= MAX_LEAVES]
     if not batch:
         return []
+
+    if do_subtree_swaps:
+        batch = [handle_swap(cst) for cst in batch]
 
     enc = tokenizer(
         [cst.leaf_chunks for cst in batch],

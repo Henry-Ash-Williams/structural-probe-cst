@@ -195,12 +195,22 @@ class Cst:
         """
         return len(self.__path_to_root(node)) - 1
 
+    def lca(
+        self, node1: CstNode, node2: CstNode, return_idx: bool = False
+    ) -> CstNode | int:
+        lca_idx = max(set(self.__path_to_root(node1)) & set(self.__path_to_root(node2)))
+
+        if return_idx:
+            return lca_idx
+        else:
+            return self.nodes[lca_idx]
+
     def __compute_distance(self, source: CstNode, target: CstNode):
         """
         Computes the length of the path between the source and target nodes
         """
-        lca = max(set(self.__path_to_root(source)) & set(self.__path_to_root(target)))
-        lca_depth = self.depth[lca]
+        lca_idx = self.lca(source, target, return_idx=True)
+        lca_depth = self.depth[lca_idx]
         return self.depth[source.id] + self.depth[target.id] - 2 * lca_depth
 
     @cached_property

@@ -124,22 +124,30 @@ def main():
         ):
             continue
 
-        shuffle(functions)
-        functions = functions[: config.get("functionsPerFile")]
+        parsed_functions = [
+            Cst.from_parse_tree(
+                detected_language,
+                stripped[function.start_byte : function.end_byte],
+                function,
+            )
+            for function in functions
+        ]
 
-        function_count[detected_language] += len(functions)
-        trees.extend(
-            [
-                Cst.from_parse_tree(
-                    detected_language,
-                    stripped[function.start_byte : function.end_byte],
-                    function,
-                )
-                for function in functions
-            ]
+        parsed_functions = list(
+            filter(
+                lambda function: (
+                    len(function.leaves) >= config.get("minLeavesPerFunction")
+                ),
+                parsed_functions,
+            )
         )
 
-    with open("trees.json.new", "w") as file:
+        shuffle(functions)
+        parsed_functions = parsed_functions[: config.get("functionsPerFile")]
+        function_count[detected_language] += len(parsed_functions)
+        trees.extend(parsed_functions)
+
+    with open("trees.new.json", "w") as file:
         json.dump([tree.to_dict() for tree in trees], file)
 
 
